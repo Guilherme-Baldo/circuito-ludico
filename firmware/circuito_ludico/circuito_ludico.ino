@@ -61,6 +61,7 @@ unsigned long apagarRespostaEm = 0;
 // ------------------------------------------------------------------ serial
 char linha[64];
 uint8_t tamLinha = 0;
+bool descartando = false;   // ignora o resto de uma linha longa demais
 
 void terminar(const char *motivo);  // declarada antes do uso (novaRodada chama terminar)
 
@@ -310,15 +311,22 @@ void lerSerial() {
   while (Serial.available()) {
     char c = Serial.read();
     if (c == '\n' || c == '\r') {
-      if (tamLinha > 0) {
+      if (tamLinha > 0 && !descartando) {
         linha[tamLinha] = '\0';
         tratarComando(linha);
-        tamLinha = 0;
       }
+      tamLinha = 0;
+      descartando = false;
+    } else if (descartando) {
+      // continua descartando até o fim da linha
     } else if (tamLinha < sizeof(linha) - 1) {
       linha[tamLinha++] = c;
     } else {
-      tamLinha = 0;  // linha longa demais: descarta
+      // Linha longa demais: descarta ELA INTEIRA. Antes, o pedaço final era lido como
+      // um comando novo (achado do teste de firmware).
+      tamLinha = 0;
+      descartando = true;
+      Serial.println(F("{\"evt\":\"erro\",\"msg\":\"linha longa demais\"}"));
     }
   }
 }
