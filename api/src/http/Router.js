@@ -32,7 +32,12 @@ export class Router {
       if (!m) continue;
       caminhoExiste = true;
       if (rota.metodo !== metodo) continue;
-      const params = Object.fromEntries(rota.nomes.map((n, i) => [n, decodeURIComponent(m[i + 1])]));
+      const params = {};
+      rota.nomes.forEach((nome, i) => {
+        // Parâmetros ":id" só aceitam dígitos: barra "abc", "1.5", "-3" e tentativas de injeção na rota
+        if (nome === 'id' && !/^\d{1,15}$/.test(m[i + 1])) throw HttpError.requisicaoInvalida('Identificador inválido.');
+        params[nome] = m[i + 1];
+      });
       return { rota, params };
     }
     if (caminhoExiste) throw new HttpError(405, 'Método não permitido.');
@@ -41,6 +46,9 @@ export class Router {
 
   static async lerCorpo(req) {
     if (req.method === 'GET' || req.method === 'DELETE') return {};
+    // A API só aceita JSON: evita que formulários de outros sites (CSRF "simples") cheguem aqui
+    const tipo = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (tipo !== 'application/json') throw new HttpError(415, 'Envie os dados como application/json.');
     const partes = [];
     let tamanho = 0;
     for await (const parte of req) {
@@ -49,10 +57,16 @@ export class Router {
       partes.push(parte);
     }
     if (!tamanho) return {};
+    let corpo;
     try {
-      return JSON.parse(Buffer.concat(partes).toString('utf8'));
+      corpo = JSON.parse(Buffer.concat(partes).toString('utf8'));
     } catch {
       throw HttpError.requisicaoInvalida('JSON inválido.');
     }
+    // Só objetos: "null", números e listas faziam o servidor responder 500 (achado da revisão de segurança)
+    if (corpo === null || typeof corpo !== 'object' || Array.isArray(corpo)) {
+      throw HttpError.requisicaoInvalida('O corpo da requisição deve ser um objeto JSON.');
+    }
+    return corpo;
   }
 }

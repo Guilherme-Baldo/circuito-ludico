@@ -1,6 +1,7 @@
 import { HttpError } from '../http/HttpError.js';
 import { mergeSort } from '../lib/ordenacao.js';
 import { paraCsv } from '../lib/csv.js';
+import * as validar from '../lib/validacao.js';
 
 /** Registro de tentativas, ranking e relatório da oficina. */
 export class TentativaService {
@@ -11,35 +12,23 @@ export class TentativaService {
     this.oficinaService = oficinaService;
   }
 
-  registrar(monitorId, dados) {
-    const participante = this.participantes.buscarPorId(Number(dados.participanteId));
+  registrar(monitorId, dados = {}) {
+    const participante = this.participantes.buscarPorId(validar.id(dados.participanteId, 'Participante'));
     if (!participante) throw HttpError.naoEncontrado('Participante não encontrado.');
     this.oficinaService.buscar(participante.oficinaId, monitorId); // garante que a oficina é do monitor
 
-    const desafio = this.desafios.buscarPorId(Number(dados.desafioId));
+    const desafio = this.desafios.buscarPorId(validar.id(dados.desafioId, 'Desafio'));
     if (!desafio) throw HttpError.naoEncontrado('Desafio não encontrado.');
-
-    const inteiro = (v, min, max, nome) => {
-      const n = Number(v);
-      if (!Number.isInteger(n) || n < min || n > max) {
-        throw HttpError.requisicaoInvalida(`${nome} deve ser um inteiro entre ${min} e ${max}.`);
-      }
-      return n;
-    };
-
-    const valorMedido = dados.valorMedido === undefined || dados.valorMedido === null ? null : Number(dados.valorMedido);
-    if (valorMedido !== null && (!Number.isFinite(valorMedido) || valorMedido < 0)) {
-      throw HttpError.requisicaoInvalida('Valor medido inválido.');
-    }
 
     return this.tentativas.criar({
       participanteId: participante.id,
       desafioId: desafio.id,
-      nivel: inteiro(dados.nivel ?? 1, 1, 3, 'Nível'),
-      pontos: inteiro(dados.pontos, 0, 1000, 'Pontos'),
-      acertou: Boolean(dados.acertou),
-      duracaoMs: inteiro(Math.round(Number(dados.duracaoMs)), 0, 3_600_000, 'Duração'),
-      valorMedido,
+      nivel: validar.inteiro(dados.nivel ?? 1, { min: 1, max: 3, nome: 'Nível' }),
+      pontos: validar.inteiro(dados.pontos, { min: 0, max: 1000, nome: 'Pontos' }),
+      acertou: validar.booleano(dados.acertou, 'Acertou'),
+      duracaoMs: validar.inteiro(dados.duracaoMs, { min: 0, max: 3_600_000, nome: 'Duração' }),
+      // 10 MΩ: bem acima da faixa do ohmímetro; recusa valores absurdos
+      valorMedido: validar.realOpcional(dados.valorMedido, { nome: 'Valor medido', max: 10_000_000 }),
     });
   }
 

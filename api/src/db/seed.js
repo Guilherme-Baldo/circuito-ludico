@@ -8,11 +8,11 @@ export const DESAFIOS = [
   { tipo: 'MONTAGEM', nome: 'Monte o circuito', descricao: 'Associe resistores em série ou paralelo para chegar ao valor pedido.' },
 ];
 
-/** Cria os desafios e um monitor de demonstração (idempotente). */
-export function semear(db, { monitores, desafios }) {
+/** Cria os desafios e, se `comDemo`, um monitor de demonstração (idempotente). */
+export function semear(db, { monitores, desafios }, { comDemo = true } = {}) {
   db.transacao(() => {
     for (const d of DESAFIOS) desafios.garantir(d);
-    if (!monitores.buscarPorEmail(MONITOR_DEMO.email)) {
+    if (comDemo && !monitores.buscarPorEmail(MONITOR_DEMO.email)) {
       monitores.criar({
         nome: MONITOR_DEMO.nome,
         email: MONITOR_DEMO.email,

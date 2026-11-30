@@ -14,6 +14,20 @@ import { OficinaService } from './services/OficinaService.js';
 import { TentativaService } from './services/TentativaService.js';
 import { AuthController, OficinaController, DesafioController, TentativaController } from './controllers/controllers.js';
 
+// Cabeçalhos de segurança enviados em todas as respostas.
+// A CSP só permite scripts, estilos e conexões do próprio servidor: um apelido com
+// <script> nunca chegaria a rodar, mesmo que passasse pela validação.
+const CABECALHOS_SEGURANCA = {
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
+    "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Permissions-Policy': 'serial=(self), camera=(), microphone=(), geolocation=()',
+};
+
 const TIPOS = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -26,9 +40,11 @@ const TIPOS = {
 
 /**
  * Monta a aplicação: banco -> repositórios -> serviços -> controladores -> servidor HTTP.
- * @param {{ arquivoDb?: string, segredo: string, pastaWeb?: string }} opcoes
+ * @param {{ arquivoDb?: string, segredo: string, pastaWeb?: string, comDemo?: boolean, agora?: () => number }} opcoes
+ *   comDemo: cria o monitor de demonstração (desligue em produção com CL_SEM_DEMO=1)
+ *   agora:   relógio controlável, usado nos testes de expiração e bloqueio
  */
-export function criarApp({ arquivoDb = ':memory:', segredo, pastaWeb } = {}) {
+export function criarApp({ arquivoDb = ':memory:', segredo, pastaWeb, comDemo = true, agora } = {}) {
   const db = new Database(arquivoDb);
 
   const repos = {
@@ -38,9 +54,9 @@ export function criarApp({ arquivoDb = ':memory:', segredo, pastaWeb } = {}) {
     desafios: new DesafioRepository(db),
     tentativas: new TentativaRepository(db),
   };
-  semear(db, repos);
+  semear(db, repos, { comDemo });
 
-  const authService = new AuthService(repos.monitores, segredo);
+  const authService = new AuthService(repos.monitores, segredo, { agora });
   const oficinaService = new OficinaService(repos.oficinas, repos.participantes);
   const tentativaService = new TentativaService({ ...repos, oficinaService });
 
@@ -52,7 +68,7 @@ export function criarApp({ arquivoDb = ':memory:', segredo, pastaWeb } = {}) {
 
   const servidor = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
+    for (const [nome, valor] of Object.entries(CABECALHOS_SEGURANCA)) res.setHeader(nome, valor);
     try {
       if (url.pathname.startsWith('/api/')) {
         await tratarApi(req, res, url);
@@ -64,6 +80,10 @@ export function criarApp({ arquivoDb = ':memory:', segredo, pastaWeb } = {}) {
     } catch (erro) {
       const status = erro instanceof HttpError ? erro.status : 500;
       if (status === 500) console.error(erro);
+      // Registro de segurança: falhas de login e bloqueios (sem nunca registrar a senha)
+      if (url.pathname === '/api/auth/login' && (status === 401 || status === 429)) {
+        console.warn(`[seguranca] ${new Date().toISOString()} login recusado (${status}) ip=${req.socket.remoteAddress}`);
+      }
       enviarJson(res, status, { erro: status === 500 ? 'Erro interno do servidor.' : erro.message });
     }
   });
@@ -73,7 +93,10 @@ export function criarApp({ arquivoDb = ':memory:', segredo, pastaWeb } = {}) {
     if (!achado) throw HttpError.naoEncontrado('Rota não encontrada.');
     const { rota, params } = achado;
 
-    const contexto = { params, query: url.searchParams, headers: req.headers, body: await Router.lerCorpo(req) };
+    res.setHeader('Cache-Control', 'no-store'); // respostas da API nunca ficam em cache
+    const contexto = {
+      params, query: url.searchParams, headers: req.headers, ip: req.socket.remoteAddress, body: await Router.lerCorpo(req),
+    };
     if (rota.autenticada) {
       const cabecalho = req.headers.authorization ?? '';
       contexto.monitor = authService.validarToken(cabecalho.startsWith('Bearer ') ? cabecalho.slice(7) : null);
@@ -97,7 +120,14 @@ export function criarApp({ arquivoDb = ':memory:', segredo, pastaWeb } = {}) {
 
   async function servirEstatico(res, caminho) {
     const raiz = normalize(pastaWeb);
-    let arquivo = normalize(join(raiz, decodeURIComponent(caminho)));
+    let decodificado;
+    try {
+      decodificado = decodeURIComponent(caminho);
+    } catch {
+      throw HttpError.naoEncontrado(); // "%E0%A4%A" derrubava a rota com erro 500 (achado da revisão)
+    }
+    if (decodificado.includes('\0')) throw HttpError.naoEncontrado();
+    let arquivo = normalize(join(raiz, decodificado));
     if (arquivo !== raiz && !arquivo.startsWith(raiz + sep)) throw HttpError.naoEncontrado();
     try {
       if ((await stat(arquivo)).isDirectory()) arquivo = join(arquivo, 'index.html');

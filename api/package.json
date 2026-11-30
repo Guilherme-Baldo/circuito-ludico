@@ -9,7 +9,9 @@
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+    "criar-monitor": "node --disable-warning=ExperimentalWarning src/criar-monitor.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "test:cobertura": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-exclude=test/** test/*.test.js"
   },
   "license": "MIT"
 }
