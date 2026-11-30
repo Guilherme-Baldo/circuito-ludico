@@ -23,7 +23,7 @@ async function api(metodo, caminho, corpo, comToken = true) {
 }
 
 before(async () => {
-  app = criarApp({ segredo: 'segredo-de-teste' });
+  app = criarApp({ segredo: 'segredo-de-teste-com-mais-de-32-caracteres' });
   await new Promise((ok) => app.servidor.listen(0, ok));
   base = `http://127.0.0.1:${app.servidor.address().port}`;
 });

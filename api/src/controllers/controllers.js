@@ -9,7 +9,7 @@ export class AuthController {
   }
 
   registrar(router) {
-    router.post('/api/auth/login', ({ body }) => this.auth.login(body.email, body.senha), { autenticada: false });
+    router.post('/api/auth/login', ({ body, ip }) => this.auth.login(body.email, body.senha, ip), { autenticada: false });
     router.get('/api/auth/eu', ({ monitor }) => ({ id: monitor.id, nome: monitor.nome, email: monitor.email }));
   }
 }

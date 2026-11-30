@@ -44,13 +44,16 @@ export class KitSerial extends Kit {
         const { value, done } = await this.leitor.read();
         if (done) break;
         buffer += value;
+        // Proteção: se o kit mandar lixo sem quebra de linha, não deixa o buffer crescer sem limite
+        if (buffer.length > 4096) buffer = buffer.slice(-512);
         let fim;
         while ((fim = buffer.indexOf('\n')) >= 0) {
           const linha = buffer.slice(0, fim).trim();
           buffer = buffer.slice(fim + 1);
-          if (!linha.startsWith('{')) continue; // ignora mensagens de depuração
+          if (!linha.startsWith('{') || linha.length > 512) continue; // ignora depuração e linhas suspeitas
           try {
-            this.emitir(JSON.parse(linha));
+            const evento = JSON.parse(linha);
+            if (evento && typeof evento.evt === 'string') this.emitir(evento); // só eventos no formato do protocolo
           } catch {
             /* linha corrompida: descarta */
           }
