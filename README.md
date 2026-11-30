@@ -1,5 +1,7 @@
 # ⚡ Circuito Lúdico
 
+[![Testes](https://github.com/Guilherme-Baldo/circuito-ludico/actions/workflows/ci.yml/badge.svg)](https://github.com/Guilherme-Baldo/circuito-ludico/actions/workflows/ci.yml)
+
 Kit de lógica e circuitos elétricos com Arduino + plataforma web, desenvolvido para as oficinas do
 projeto de extensão **ELLP – Ensino Lúdico de Lógica e Programação** da UTFPR Câmpus Cornélio Procópio.
 
@@ -35,7 +37,9 @@ API Node.js (http nativo)  ──  SQLite (node:sqlite)
 - `api/` – backend em Node.js puro: rotas → controladores → serviços → repositórios → SQLite
 - `web/` – frontend React; `web/dist/` já vem compilado
 - `hardware/` – memória de cálculo e script `calculos.py`
-- `docs/` – manual de montagem, roteiro de oficina e capturas de tela
+- `docs/` – processo, segurança, validação, manual de montagem, roteiro de oficina e capturas de tela
+- `testes-e2e/` – teste do fluxo completo no navegador
+- `.github/workflows/` – integração contínua
 
 ## Tecnologias
 
@@ -45,7 +49,7 @@ API Node.js (http nativo)  ──  SQLite (node:sqlite)
 | Backend | Node.js ≥ 22.13, módulos nativos `http`, `crypto` e `node:sqlite` (zero dependências) |
 | Banco | SQLite (arquivo `api/data/circuito-ludico.db`, criado na primeira execução) |
 | Frontend | React 19, Web Serial API, empacotado com esbuild |
-| Testes | `node:test` (API e algoritmos) |
+| Testes | `node:test`, g++ com mock do Arduino, Playwright, GitHub Actions |
 
 ## Instalação e execução
 
@@ -88,13 +92,34 @@ npm run build      # gera web/dist (servido pela API)
 npm run dev        # recompila a cada alteração
 ```
 
-### Testes
+### Uso real (sem o login de demonstração)
 
 ```bash
-cd api && npm test      # rotas, login, ranking, relatório, merge sort
-cd web && npm test      # escada de botões, ohmímetro, busca E12, código de cores, associações
-python3 hardware/calculos.py
+cd api
+npm run criar-monitor -- "Nome do Monitor" monitor@exemplo.com "senha-com-8-ou-mais"
+CL_SEM_DEMO=1 npm start        # no Windows (cmd): set CL_SEM_DEMO=1&& npm start
 ```
+
+O servidor só aceita conexões do próprio computador. Para liberar na rede local, use `HOST=0.0.0.0`.
+
+## Testes
+
+| Comando | O que testa |
+| --- | --- |
+| `cd api && npm test` | 25 testes: integração da API e 20 testes de segurança (força bruta, tokens, acesso a dados de outro monitor, injeção, XSS, entradas inválidas) |
+| `cd api && npm run test:cobertura` | O mesmo, com relatório de cobertura (98,5% das linhas) |
+| `cd web && npm test` | 15 testes: algoritmos e kit simulado |
+| `cd firmware/teste && g++ -std=c++17 -o teste teste.cpp && ./teste` | 21 verificações do firmware sobre um mock da placa |
+| `python testes-e2e/fluxo_completo.py http://localhost:3000` | Fluxo completo no navegador (requer `pip install playwright`) |
+| `python3 hardware/calculos.py` | Memória de cálculo |
+
+Todos rodam automaticamente no **GitHub Actions** a cada push (`.github/workflows/ci.yml`).
+
+## Processo, segurança e validação
+
+- [`docs/processo-de-desenvolvimento.md`](docs/processo-de-desenvolvimento.md): método, linha do tempo, uso de IA, rastreabilidade requisito → código → teste, problemas encontrados
+- [`docs/seguranca.md`](docs/seguranca.md): análise OWASP Top 10, falhas encontradas e corrigidas, riscos aceitos
+- [`docs/plano-de-validacao.md`](docs/plano-de-validacao.md): verificação do software e do hardware, validação com usuários
 
 ## API REST
 
